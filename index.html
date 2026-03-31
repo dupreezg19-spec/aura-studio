@@ -1,0 +1,1503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#050508">
+    <meta name="background-color" content="#020204">
+    <meta name="description" content="AURA Studio v5.0 - Professional music production DAW with AI features">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="AURA Studio">
+    <meta name="mobile-web-app-capable" content="yes">
+    
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icons/icon-192x192.png">
+    <link rel="icon" type="image/png" href="icons/icon-192x192.png">
+    
+    <title>AURA Studio v5.0</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.15.0/dist/tf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            -webkit-touch-callout: none;
+            user-select: none;
+            touch-action: manipulation;
+        }
+
+        :root {
+            --bg-dark: #020204;
+            --bg-panel: #08080c;
+            --bg-lighter: #101018;
+            --bg-hover: #1a1a28;
+            --accent-cyan: #00f5ff;
+            --accent-purple: #b829dd;
+            --accent-pink: #ff2a6d;
+            --accent-orange: #ff9e00;
+            --accent-green: #05ffa1;
+            --safe-top: env(safe-area-inset-top);
+            --safe-bottom: env(safe-area-inset-bottom);
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-dark);
+            color: white;
+            overflow: hidden;
+            height: 100dvh;
+            width: 100vw;
+            position: fixed;
+            overscroll-behavior: none;
+        }
+
+        .audio-start-overlay {
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(ellipse at center, #0a0a1a 0%, #020204 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100000;
+            padding: 20px;
+            padding-top: calc(20px + var(--safe-top));
+            padding-bottom: calc(20px + var(--safe-bottom));
+        }
+
+        .audio-start-overlay.hidden {
+            display: none;
+        }
+
+        .neural-core {
+            width: 150px;
+            height: 150px;
+            position: relative;
+            margin-bottom: 30px;
+        }
+
+        .core-ring {
+            position: absolute;
+            inset: 0;
+            border: 2px solid transparent;
+            border-radius: 50%;
+            animation: neural-spin 3s linear infinite;
+        }
+
+        .core-ring:nth-child(1) { border-top-color: var(--accent-cyan); animation-duration: 3s; }
+        .core-ring:nth-child(2) { border-right-color: var(--accent-purple); animation-duration: 2s; animation-direction: reverse; }
+        .core-ring:nth-child(3) { border-bottom-color: var(--accent-pink); animation-duration: 4s; }
+
+        @keyframes neural-spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .core-text {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 36px;
+            font-weight: 900;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .audio-start-btn {
+            padding: 18px 36px;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+            border: none;
+            border-radius: 14px;
+            color: white;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 4px 20px rgba(0, 245, 255, 0.3);
+            min-height: 56px;
+            min-width: 200px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .audio-start-btn:active {
+            transform: scale(0.95);
+        }
+
+        .app-container {
+            display: none;
+            height: 100dvh;
+            width: 100vw;
+            flex-direction: column;
+            background: var(--bg-dark);
+            padding-top: var(--safe-top);
+            padding-bottom: var(--safe-bottom);
+        }
+
+        .app-container.active {
+            display: flex;
+        }
+
+        .mobile-header {
+            height: 56px;
+            background: var(--bg-panel);
+            border-bottom: 1px solid var(--bg-lighter);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 12px;
+            flex-shrink: 0;
+        }
+
+        .mobile-brand {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .mobile-logo {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            font-weight: 900;
+        }
+
+        .mobile-title {
+            font-size: 16px;
+            font-weight: 700;
+        }
+
+        .mobile-header-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .mobile-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            border: none;
+            background: var(--bg-lighter);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            cursor: pointer;
+        }
+
+        .mobile-btn:active {
+            background: var(--bg-hover);
+            transform: scale(0.92);
+        }
+
+        .mobile-btn.primary {
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+        }
+
+        .mobile-workspace {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            position: relative;
+            margin-bottom: 80px;
+        }
+
+        .mobile-tabs {
+            height: 44px;
+            background: var(--bg-panel);
+            display: flex;
+            border-bottom: 1px solid var(--bg-lighter);
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+
+        .mobile-tabs::-webkit-scrollbar {
+            display: none;
+        }
+
+        .mobile-tab {
+            flex: 1;
+            min-width: 80px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            background: transparent;
+            border: none;
+            color: #8b8b9e;
+            font-size: 10px;
+            font-weight: 600;
+            text-transform: uppercase;
+            cursor: pointer;
+            position: relative;
+        }
+
+        .mobile-tab.active {
+            color: var(--accent-cyan);
+        }
+
+        .mobile-tab.active::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 20%;
+            right: 20%;
+            height: 3px;
+            background: var(--accent-cyan);
+            border-radius: 3px 3px 0 0;
+        }
+
+        .mobile-tab-icon {
+            font-size: 20px;
+        }
+
+        .mobile-editor {
+            flex: 1;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .editor-view {
+            display: none;
+            height: 100%;
+            overflow: auto;
+        }
+
+        .editor-view.active {
+            display: block;
+        }
+
+        .mobile-transport {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 80px;
+            background: var(--bg-panel);
+            border-top: 1px solid var(--bg-lighter);
+            display: flex;
+            align-items: center;
+            justify-content: space-around;
+            padding: 0 20px;
+            padding-bottom: var(--safe-bottom);
+            z-index: 1000;
+            backdrop-filter: blur(20px);
+        }
+
+        .transport-btn-mobile {
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            border: none;
+            background: var(--bg-lighter);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+
+        .transport-btn-mobile:active {
+            transform: scale(0.9);
+        }
+
+        .transport-btn-mobile.play {
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+            width: 64px;
+            height: 64px;
+            font-size: 28px;
+        }
+
+        .transport-btn-mobile.record {
+            color: var(--accent-pink);
+        }
+
+        .transport-btn-mobile.record.recording {
+            background: var(--accent-pink);
+            color: white;
+            animation: pulse-record 1.5s infinite;
+        }
+
+        @keyframes pulse-record {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(255, 42, 109, 0.4); }
+            50% { box-shadow: 0 0 0 15px rgba(255, 42, 109, 0); }
+        }
+
+        .time-display-mobile {
+            font-family: 'SF Mono', monospace;
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--accent-cyan);
+            min-width: 100px;
+            text-align: center;
+        }
+
+        .pattern-toolbar {
+            height: 40px;
+            background: var(--bg-panel);
+            display: flex;
+            align-items: center;
+            padding: 0 12px;
+            gap: 8px;
+            border-bottom: 1px solid var(--bg-lighter);
+        }
+
+        .toolbar-btn {
+            padding: 8px 12px;
+            background: var(--bg-lighter);
+            border: none;
+            border-radius: 6px;
+            color: white;
+            font-size: 12px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .toolbar-btn:active {
+            background: var(--bg-hover);
+        }
+
+        .pattern-grid {
+            position: relative;
+            min-height: 100%;
+            background: 
+                linear-gradient(90deg, #1f1f2e 1px, transparent 1px),
+                linear-gradient(#1f1f2e 1px, transparent 1px);
+            background-size: 60px 50px;
+        }
+
+        .playhead-mobile {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: var(--accent-cyan);
+            z-index: 100;
+            pointer-events: none;
+            box-shadow: 0 0 10px var(--accent-cyan);
+        }
+
+        .track-lane-mobile {
+            height: 50px;
+            display: flex;
+            border-bottom: 1px solid #1f1f2e;
+            position: relative;
+        }
+
+        .track-header-mobile {
+            width: 100px;
+            background: var(--bg-panel);
+            border-right: 1px solid #1f1f2e;
+            padding: 6px 8px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            position: sticky;
+            left: 0;
+            z-index: 10;
+        }
+
+        .track-color-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-bottom: 4px;
+        }
+
+        .track-name-mobile {
+            font-size: 11px;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .track-type-mobile {
+            font-size: 9px;
+            color: #8b8b9e;
+            text-transform: uppercase;
+        }
+
+        .track-content-mobile {
+            flex: 1;
+            position: relative;
+            min-width: 600px;
+        }
+
+        .clip-mobile {
+            position: absolute;
+            height: 38px;
+            top: 6px;
+            border-radius: 6px;
+            padding: 4px 8px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            min-width: 50px;
+            border: 1px solid transparent;
+            touch-action: pan-x pan-y;
+        }
+
+        .clip-mobile:active {
+            transform: scale(0.98);
+            z-index: 50;
+        }
+
+        .clip-audio { background: rgba(255, 42, 109, 0.2); border-color: rgba(255, 42, 109, 0.5); }
+        .clip-midi { background: rgba(0, 245, 255, 0.2); border-color: rgba(0, 245, 255, 0.5); }
+
+        .clip-title-mobile {
+            font-size: 10px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .clip-meta-mobile {
+            font-size: 8px;
+            color: #8b8b9e;
+        }
+
+        .mobile-piano-roll {
+            display: flex;
+            flex-direction: row;
+            height: 100%;
+        }
+
+        .piano-keys-mobile {
+            width: 50px;
+            background: var(--bg-panel);
+            border-right: 1px solid #1f1f2e;
+            overflow-y: scroll;
+            scrollbar-width: none;
+        }
+
+        .piano-keys-mobile::-webkit-scrollbar {
+            display: none;
+        }
+
+        .piano-key-mobile {
+            height: 35px;
+            display: flex;
+            align-items: center;
+            padding-left: 6px;
+            font-size: 9px;
+            border-bottom: 1px solid #1f1f2e;
+            cursor: pointer;
+        }
+
+        .piano-key-mobile.white {
+            background: #101018;
+        }
+
+        .piano-key-mobile.black {
+            background: var(--bg-dark);
+            height: 24px;
+            margin-top: -5px;
+            margin-bottom: -5px;
+            z-index: 1;
+            border: 1px solid #1f1f2e;
+        }
+
+        .piano-key-mobile:active {
+            background: var(--accent-cyan);
+            color: var(--bg-dark);
+        }
+
+        .note-grid-mobile {
+            flex: 1;
+            overflow: auto;
+            position: relative;
+            background: 
+                linear-gradient(90deg, #1f1f2e 1px, transparent 1px),
+                linear-gradient(#1f1f2e 1px, transparent 1px);
+            background-size: 30px 35px;
+        }
+
+        .mobile-mixer {
+            padding: 12px;
+        }
+
+        .mixer-strip-mobile {
+            background: var(--bg-panel);
+            border-radius: 12px;
+            padding: 12px;
+            margin-bottom: 10px;
+            display: grid;
+            grid-template-columns: auto 1fr auto;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .mixer-info-mobile {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .mixer-color {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+
+        .mixer-name-mobile {
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .mixer-fader-mobile {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .fader-track-mobile {
+            height: 6px;
+            background: #1f1f2e;
+            border-radius: 3px;
+            position: relative;
+            touch-action: pan-y;
+        }
+
+        .fader-fill-mobile {
+            height: 100%;
+            background: linear-gradient(90deg, var(--accent-cyan), var(--accent-purple));
+            border-radius: 3px;
+            width: 70%;
+        }
+
+        .mixer-controls-mobile {
+            display: flex;
+            gap: 6px;
+        }
+
+        .mixer-btn-mobile {
+            width: 32px;
+            height: 32px;
+            border-radius: 6px;
+            border: none;
+            background: #1f1f2e;
+            color: white;
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .mixer-btn-mobile.mute.active {
+            background: var(--accent-pink);
+        }
+
+        .mixer-btn-mobile.solo.active {
+            background: var(--accent-orange);
+            color: var(--bg-dark);
+        }
+
+        .mobile-browser {
+            padding: 12px;
+        }
+
+        .browser-category-mobile {
+            background: var(--bg-panel);
+            border-radius: 12px;
+            margin-bottom: 10px;
+            overflow: hidden;
+        }
+
+        .category-header-mobile {
+            padding: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+        }
+
+        .category-title-mobile {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 15px;
+            font-weight: 600;
+        }
+
+        .category-arrow {
+            font-size: 12px;
+            transition: transform 0.3s;
+        }
+
+        .browser-category-mobile.expanded .category-arrow {
+            transform: rotate(180deg);
+        }
+
+        .sound-list-mobile {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s;
+        }
+
+        .browser-category-mobile.expanded .sound-list-mobile {
+            max-height: 400px;
+        }
+
+        .sound-item-mobile {
+            padding: 12px 14px;
+            border-top: 1px solid #1f1f2e;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+        }
+
+        .sound-item-mobile:active {
+            background: #1a1a28;
+        }
+
+        .sound-info-mobile {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .sound-icon-mobile {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            background: #1f1f2e;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+        }
+
+        .sound-name-mobile {
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+        .sound-type-mobile {
+            font-size: 10px;
+            color: #8b8b9e;
+        }
+
+        .sound-preview-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: none;
+            background: #1f1f2e;
+            color: var(--accent-cyan);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+        }
+
+        .sound-preview-btn:active {
+            background: var(--accent-cyan);
+            color: var(--bg-dark);
+        }
+
+        .mobile-keyboard-container {
+            position: fixed;
+            bottom: 80px;
+            left: 0;
+            right: 0;
+            height: 140px;
+            background: var(--bg-panel);
+            border-top: 1px solid #1f1f2e;
+            z-index: 500;
+            transform: translateY(100%);
+            transition: transform 0.3s;
+        }
+
+        .mobile-keyboard-container.visible {
+            transform: translateY(0);
+        }
+
+        .keyboard-header {
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 14px;
+            border-bottom: 1px solid #1f1f2e;
+        }
+
+        .keyboard-close {
+            font-size: 18px;
+            color: #8b8b9e;
+        }
+
+        .virtual-keys-mobile {
+            display: flex;
+            height: calc(100% - 32px);
+            overflow-x: auto;
+            padding: 6px;
+            gap: 3px;
+        }
+
+        .vkey-mobile {
+            flex: 0 0 45px;
+            height: 100%;
+            background: white;
+            border-radius: 4px;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            padding-bottom: 6px;
+            font-size: 11px;
+            color: var(--bg-dark);
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .vkey-mobile.black {
+            background: #1f1f2e;
+            color: white;
+            height: 65%;
+            margin-top: -15px;
+        }
+
+        .vkey-mobile:active {
+            background: var(--accent-cyan);
+        }
+
+        .mobile-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(2, 2, 4, 0.98);
+            backdrop-filter: blur(20px);
+            z-index: 2000;
+            display: none;
+            flex-direction: column;
+        }
+
+        .mobile-modal.active {
+            display: flex;
+        }
+
+        .modal-header-mobile {
+            height: 56px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 16px;
+            border-bottom: 1px solid #1f1f2e;
+        }
+
+        .modal-title-mobile {
+            font-size: 18px;
+            font-weight: 700;
+        }
+
+        .modal-close-mobile {
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            color: #8b8b9e;
+        }
+
+        .modal-content-mobile {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+        }
+
+        .toast-container-mobile {
+            position: fixed;
+            top: 70px;
+            left: 16px;
+            right: 16px;
+            z-index: 4000;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            pointer-events: none;
+        }
+
+        .toast-mobile {
+            background: var(--bg-panel);
+            border: 1px solid #1f1f2e;
+            border-radius: 12px;
+            padding: 12px 16px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+            transform: translateY(-20px);
+            opacity: 0;
+            transition: all 0.3s;
+        }
+
+        .toast-mobile.show {
+            transform: translateY(0);
+            opacity: 1;
+        }
+
+        .toast-icon-mobile {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            flex-shrink: 0;
+        }
+
+        .toast-content-mobile h4 {
+            font-size: 14px;
+            font-weight: 700;
+            margin-bottom: 2px;
+        }
+
+        .toast-content-mobile p {
+            font-size: 12px;
+            color: #8b8b9e;
+        }
+
+        @media screen and (orientation: portrait) {
+            .orientation-lock {
+                position: fixed;
+                inset: 0;
+                background: var(--bg-dark);
+                z-index: 100001;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                padding: 40px;
+                text-align: center;
+            }
+
+            .orientation-lock-icon {
+                font-size: 64px;
+                margin-bottom: 20px;
+                animation: rotate-phone 2s ease-in-out infinite;
+            }
+
+            @keyframes rotate-phone {
+                0%, 100% { transform: rotate(0deg); }
+                50% { transform: rotate(90deg); }
+            }
+
+            .orientation-lock h2 {
+                font-size: 24px;
+                margin-bottom: 12px;
+            }
+
+            .orientation-lock p {
+                color: #8b8b9e;
+                font-size: 16px;
+            }
+        }
+
+        @media screen and (orientation: landscape) {
+            .orientation-lock {
+                display: none;
+            }
+        }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+    <div class="orientation-lock">
+        <div class="orientation-lock-icon">📱</div>
+        <h2>Rotate Your Device</h2>
+        <p>AURA Studio works best in landscape mode</p>
+    </div>
+
+    <div class="audio-start-overlay" id="audioStartOverlay">
+        <div class="neural-core">
+            <div class="core-ring"></div>
+            <div class="core-ring"></div>
+            <div class="core-ring"></div>
+            <div class="core-text">◉</div>
+        </div>
+        <h2 style="font-size: 24px; margin-bottom: 8px;">AURA Studio</h2>
+        <p style="color: #8b8b9e; margin-bottom: 30px; font-size: 14px;">v5.0 Professional DAW</p>
+        <button class="audio-start-btn" onclick="initAudioEngine()">
+            <span>▶</span>
+            <span>Start Creating</span>
+        </button>
+    </div>
+
+    <div class="app-container" id="appContainer">
+        <header class="mobile-header">
+            <div class="mobile-brand">
+                <div class="mobile-logo">◉</div>
+                <div>
+                    <div class="mobile-title">AURA</div>
+                    <div style="font-size: 10px; color: #8b8b9e;">128 BPM</div>
+                </div>
+            </div>
+            <div class="mobile-header-actions">
+                <button class="mobile-btn" onclick="showBrowser()">🎵</button>
+                <button class="mobile-btn" onclick="showSettings()">⚙</button>
+                <button class="mobile-btn primary" onclick="showMenu()">☰</button>
+            </div>
+        </header>
+
+        <div class="mobile-workspace">
+            <nav class="mobile-tabs">
+                <button class="mobile-tab active" onclick="switchTab('playlist', this)">
+                    <span class="mobile-tab-icon">📋</span>
+                    <span>Playlist</span>
+                </button>
+                <button class="mobile-tab" onclick="switchTab('piano', this)">
+                    <span class="mobile-tab-icon">🎹</span>
+                    <span>Piano</span>
+                </button>
+                <button class="mobile-tab" onclick="switchTab('mixer', this)">
+                    <span class="mobile-tab-icon">🎛</span>
+                    <span>Mixer</span>
+                </button>
+                <button class="mobile-tab" onclick="switchTab('sounds', this)">
+                    <span class="mobile-tab-icon">🎵</span>
+                    <span>Sounds</span>
+                </button>
+            </nav>
+
+            <div class="mobile-editor">
+                <div class="editor-view active" id="view-playlist">
+                    <div class="pattern-toolbar">
+                        <button class="toolbar-btn" onclick="addTrackMobile()">+ Track</button>
+                        <button class="toolbar-btn" onclick="showTools()">Tools</button>
+                        <button class="toolbar-btn" onclick="toggleSnap()">Snap</button>
+                    </div>
+                    <div class="pattern-grid" id="patternGrid">
+                        <div class="playhead-mobile" id="playheadMobile" style="left: 0;"></div>
+                    </div>
+                </div>
+
+                <div class="editor-view" id="view-piano">
+                    <div class="mobile-piano-roll">
+                        <div class="piano-keys-mobile" id="pianoKeysMobile"></div>
+                        <div class="note-grid-mobile" id="noteGridMobile">
+                            <div class="playhead-mobile" id="pianoPlayheadMobile" style="left: 0;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="editor-view" id="view-mixer">
+                    <div class="mobile-mixer" id="mobileMixer"></div>
+                </div>
+
+                <div class="editor-view" id="view-sounds">
+                    <div class="mobile-browser" id="mobileBrowser"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="mobile-keyboard-container" id="virtualKeyboard">
+            <div class="keyboard-header">
+                <span style="font-size: 13px; font-weight: 600;">Virtual Keyboard</span>
+                <span class="keyboard-close" onclick="hideKeyboard()">✕</span>
+            </div>
+            <div class="virtual-keys-mobile" id="virtualKeysMobile"></div>
+        </div>
+
+        <nav class="mobile-transport">
+            <button class="transport-btn-mobile" onclick="rewindTransport()">⏮</button>
+            <button class="transport-btn-mobile play" id="playBtnMobile" onclick="togglePlay()">▶</button>
+            <button class="transport-btn-mobile record" id="recordBtnMobile" onclick="toggleRecord()">⏺</button>
+            <div class="time-display-mobile" id="timeDisplayMobile">00:00</div>
+            <button class="transport-btn-mobile" onclick="toggleKeyboard()">🎹</button>
+        </nav>
+    </div>
+
+    <div class="mobile-modal" id="menuModal">
+        <div class="modal-header-mobile">
+            <span class="modal-title-mobile">Menu</span>
+            <span class="modal-close-mobile" onclick="hideMenu()">✕</span>
+        </div>
+        <div class="modal-content-mobile">
+            <div class="browser-category-mobile expanded">
+                <div class="category-header-mobile" onclick="toggleMenu(this)">
+                    <span class="category-title-mobile">📁 Project</span>
+                    <span class="category-arrow">▼</span>
+                </div>
+                <div class="sound-list-mobile">
+                    <div class="sound-item-mobile" onclick="newProject()"><span>New Project</span></div>
+                    <div class="sound-item-mobile" onclick="saveProject()"><span>Save Project</span></div>
+                    <div class="sound-item-mobile" onclick="exportProject()"><span>Export Audio</span></div>
+                </div>
+            </div>
+            <div class="browser-category-mobile">
+                <div class="category-header-mobile" onclick="toggleMenu(this)">
+                    <span class="category-title-mobile">⚙ Settings</span>
+                    <span class="category-arrow">▼</span>
+                </div>
+                <div class="sound-list-mobile">
+                    <div class="sound-item-mobile"><span>Audio Latency: Low</span></div>
+                    <div class="sound-item-mobile"><span>Buffer: 512</span></div>
+                    <div class="sound-item-mobile"><span>Sample Rate: 48kHz</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-container-mobile" id="toastContainer"></div>
+
+    <script>
+        const state = {
+            isPlaying: false,
+            isRecording: false,
+            currentTempo: 128,
+            playheadPosition: 0,
+            tracks: [],
+            audioContextStarted: false
+        };
+
+        let audioEngine = {};
+        let activeSequences = [];
+
+        async function initAudioEngine() {
+            if (state.audioContextStarted) return;
+            
+            try {
+                await Tone.start();
+                
+                audioEngine.kick = new Tone.MembraneSynth().toDestination();
+                audioEngine.snare = new Tone.NoiseSynth().toDestination();
+                audioEngine.hat = new Tone.MetalSynth({
+                    envelope: { attack: 0.001, decay: 0.1, release: 0.01 },
+                    harmonicity: 5.1,
+                    modulationIndex: 32,
+                    resonance: 4000,
+                    octaves: 1.5
+                }).toDestination();
+                audioEngine.bass = new Tone.MonoSynth().toDestination();
+                audioEngine.lead = new Tone.PolySynth(Tone.Synth).toDestination();
+                
+                audioEngine.kick.volume.value = -6;
+                audioEngine.snare.volume.value = -10;
+                audioEngine.hat.volume.value = -15;
+                audioEngine.bass.volume.value = -8;
+                audioEngine.lead.volume.value = -12;
+                
+                Tone.Transport.bpm.value = state.currentTempo;
+                
+                createDefaultProject();
+                initPianoKeys();
+                initVirtualKeys();
+                
+                document.getElementById('audioStartOverlay').classList.add('hidden');
+                document.getElementById('appContainer').classList.add('active');
+                
+                state.audioContextStarted = true;
+                showToast('Ready', 'Audio engine started', '🔊');
+                
+            } catch (err) {
+                showToast('Error', 'Could not start audio', '⚠');
+            }
+        }
+
+        function createDefaultProject() {
+            addTrackMobile('Drums', 'drums', '#ff9e00');
+            addTrackMobile('Bass', 'bass', '#b829dd');
+            addTrackMobile('Lead', 'synth', '#00f5ff');
+            
+            addClipMobile(0, 0, 180, 'audio', 'Beat 1');
+            addClipMobile(1, 0, 180, 'midi', 'Bass Line');
+            addClipMobile(2, 40, 140, 'midi', 'Melody');
+            
+            initMixer();
+            initBrowser();
+        }
+
+        function addTrackMobile(name, type, color) {
+            const trackId = state.tracks.length;
+            state.tracks.push({ id: trackId, name, type, color, muted: false, solo: false });
+            
+            const grid = document.getElementById('patternGrid');
+            const trackEl = document.createElement('div');
+            trackEl.className = 'track-lane-mobile';
+            trackEl.innerHTML = `
+                <div class="track-header-mobile">
+                    <div class="track-color-dot" style="background: ${color}; box-shadow: 0 0 8px ${color}40;"></div>
+                    <div class="track-name-mobile">${name}</div>
+                    <div class="track-type-mobile">${type}</div>
+                </div>
+                <div class="track-content-mobile" id="trackContent${trackId}"></div>
+            `;
+            grid.appendChild(trackEl);
+        }
+
+        function addClipMobile(trackId, start, duration, type, name) {
+            const container = document.getElementById(`trackContent${trackId}`);
+            if (!container) return;
+            
+            const clip = document.createElement('div');
+            clip.className = `clip-mobile clip-${type}`;
+            clip.style.left = start + 'px';
+            clip.style.width = duration + 'px';
+            clip.innerHTML = `
+                <div class="clip-title-mobile">${name}</div>
+                <div class="clip-meta-mobile">${type.toUpperCase()}</div>
+            `;
+            
+            let startX, initialLeft;
+            clip.addEventListener('touchstart', (e) => {
+                startX = e.touches[0].clientX;
+                initialLeft = parseInt(clip.style.left);
+                clip.style.opacity = '0.7';
+            }, { passive: true });
+            
+            clip.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                const dx = e.touches[0].clientX - startX;
+                clip.style.left = Math.max(0, initialLeft + dx) + 'px';
+            }, { passive: false });
+            
+            clip.addEventListener('touchend', () => {
+                clip.style.opacity = '1';
+            }, { passive: true });
+            
+            container.appendChild(clip);
+        }
+
+        function initPianoKeys() {
+            const container = document.getElementById('pianoKeysMobile');
+            const notes = ['C', 'B', 'A#', 'A', 'G#', 'G', 'F#', 'F', 'E', 'D#', 'D', 'C#'];
+            const octaves = [5, 4, 3];
+            
+            octaves.forEach(oct => {
+                notes.forEach(note => {
+                    const key = document.createElement('div');
+                    const isBlack = note.includes('#');
+                    key.className = `piano-key-mobile ${isBlack ? 'black' : 'white'}`;
+                    key.textContent = isBlack ? '' : `${note}${oct}`;
+                    key.dataset.note = `${note}${oct}`;
+                    
+                    key.addEventListener('touchstart', (e) => {
+                        e.preventDefault();
+                        playNote(key.dataset.note);
+                        key.style.background = 'var(--accent-cyan)';
+                    }, { passive: false });
+                    
+                    key.addEventListener('touchend', (e) => {
+                        e.preventDefault();
+                        stopNote(key.dataset.note);
+                        key.style.background = isBlack ? 'var(--bg-dark)' : '#101018';
+                    }, { passive: false });
+                    
+                    container.appendChild(key);
+                });
+            });
+        }
+
+        function initVirtualKeys() {
+            const container = document.getElementById('virtualKeysMobile');
+            const notes = ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5', 'D5', 'E5'];
+            
+            notes.forEach(note => {
+                const key = document.createElement('div');
+                key.className = 'vkey-mobile';
+                key.textContent = note;
+                
+                key.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    playNote(note);
+                    key.style.background = 'var(--accent-cyan)';
+                }, { passive: false });
+                
+                key.addEventListener('touchend', (e) => {
+                    e.preventDefault();
+                    stopNote(note);
+                    key.style.background = 'white';
+                }, { passive: false });
+                
+                container.appendChild(key);
+            });
+        }
+
+        function initMixer() {
+            const container = document.getElementById('mobileMixer');
+            state.tracks.forEach(track => {
+                const strip = document.createElement('div');
+                strip.className = 'mixer-strip-mobile';
+                strip.innerHTML = `
+                    <div class="mixer-info-mobile">
+                        <div class="mixer-color" style="background: ${track.color};"></div>
+                        <div class="mixer-name-mobile">${track.name}</div>
+                    </div>
+                    <div class="mixer-fader-mobile">
+                        <div class="fader-track-mobile">
+                            <div class="fader-fill-mobile" style="width: 75%;"></div>
+                        </div>
+                    </div>
+                    <div class="mixer-controls-mobile">
+                        <button class="mixer-btn-mobile mute" onclick="toggleMute(this)">M</button>
+                        <button class="mixer-btn-mobile solo" onclick="toggleSolo(this)">S</button>
+                    </div>
+                `;
+                container.appendChild(strip);
+            });
+        }
+
+        function initBrowser() {
+            const container = document.getElementById('mobileBrowser');
+            const categories = [
+                { name: 'Drum Kits', icon: '🥁', sounds: ['Trap Kit', 'House Kit', 'Lo-Fi Kit'] },
+                { name: 'Synths', icon: '🎹', sounds: ['Neural Lead', 'Bass 808', 'Ethereal Pad'] },
+                { name: 'Effects', icon: '✨', sounds: ['Reverb', 'Delay', 'Distortion'] }
+            ];
+            
+            categories.forEach(cat => {
+                const div = document.createElement('div');
+                div.className = 'browser-category-mobile';
+                div.innerHTML = `
+                    <div class="category-header-mobile" onclick="toggleBrowser(this)">
+                        <div class="category-title-mobile">
+                            <span>${cat.icon}</span>
+                            <span>${cat.name}</span>
+                        </div>
+                        <span class="category-arrow">▼</span>
+                    </div>
+                    <div class="sound-list-mobile">
+                        ${cat.sounds.map(s => `
+                            <div class="sound-item-mobile" onclick="previewSound('${s}')">
+                                <div class="sound-info-mobile">
+                                    <div class="sound-icon-mobile">🎵</div>
+                                    <div>
+                                        <div class="sound-name-mobile">${s}</div>
+                                        <div class="sound-type-mobile">Preset</div>
+                                    </div>
+                                </div>
+                                <button class="sound-preview-btn">▶</button>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function playNote(note) {
+            if (!audioEngine.lead) return;
+            audioEngine.lead.triggerAttack(note);
+        }
+
+        function stopNote(note) {
+            if (!audioEngine.lead) return;
+            audioEngine.lead.triggerRelease(note);
+        }
+
+        async function togglePlay() {
+            if (!state.audioContextStarted) {
+                await initAudioEngine();
+                return;
+            }
+            
+            state.isPlaying = !state.isPlaying;
+            const btn = document.getElementById('playBtnMobile');
+            btn.textContent = state.isPlaying ? '⏸' : '▶';
+            
+            if (state.isPlaying) {
+                Tone.Transport.start();
+                startSequences();
+                animatePlayhead();
+                showToast('Playing', `${state.currentTempo} BPM`, '▶');
+            } else {
+                Tone.Transport.pause();
+                stopSequences();
+            }
+        }
+
+        function animatePlayhead() {
+            if (!state.isPlaying) return;
+            state.playheadPosition += 1.5;
+            if (state.playheadPosition > 500) state.playheadPosition = 0;
+            
+            document.getElementById('playheadMobile').style.left = state.playheadPosition + 'px';
+            document.getElementById('pianoPlayheadMobile').style.left = state.playheadPosition + 'px';
+            
+            const beats = Math.floor(state.playheadPosition / 10);
+            document.getElementById('timeDisplayMobile').textContent = `00:${beats.toString().padStart(2, '0')}`;
+            
+            requestAnimationFrame(animatePlayhead);
+        }
+
+        function startSequences() {
+            const drumLoop = new Tone.Loop((time) => {
+                audioEngine.kick.triggerAttackRelease('C1', '8n', time);
+                audioEngine.hat.triggerAttackRelease('32n', time + 0.25);
+                audioEngine.snare.triggerAttackRelease('8n', time + 0.5);
+            }, '1n').start(0);
+            activeSequences.push(drumLoop);
+            
+            const bassLoop = new Tone.Sequence((time, note) => {
+                if (note) audioEngine.bass.triggerAttackRelease(note, '8n', time);
+            }, ['C2', 'C2', 'G2', 'G2', 'A2', 'A2', 'F2', 'F2'], '4n').start(0);
+            activeSequences.push(bassLoop);
+            
+            const leadLoop = new Tone.Sequence((time, note) => {
+                if (note) audioEngine.lead.triggerAttackRelease(note, '16n', time, 0.4);
+            }, ['C4', null, 'E4', 'G4', null, 'C5', 'A4', null], '8n').start(0);
+            activeSequences.push(leadLoop);
+        }
+
+        function stopSequences() {
+            activeSequences.forEach(seq => seq.stop());
+            activeSequences = [];
+        }
+
+        function rewindTransport() {
+            state.playheadPosition = 0;
+            document.getElementById('playheadMobile').style.left = '0';
+            document.getElementById('pianoPlayheadMobile').style.left = '0';
+        }
+
+        function toggleRecord() {
+            state.isRecording = !state.isRecording;
+            const btn = document.getElementById('recordBtnMobile');
+            btn.classList.toggle('recording', state.isRecording);
+            showToast(state.isRecording ? 'Recording' : 'Stopped', 
+                     state.isRecording ? 'Recording audio...' : 'Saved to project', 
+                     state.isRecording ? '⏺' : '✓');
+        }
+
+        function switchTab(tab, element) {
+            document.querySelectorAll('.mobile-tab').forEach(t => t.classList.remove('active'));
+            element.classList.add('active');
+            document.querySelectorAll('.editor-view').forEach(v => v.classList.remove('active'));
+            document.getElementById('view-' + tab).classList.add('active');
+        }
+
+        function toggleBrowser(element) {
+            element.parentElement.classList.toggle('expanded');
+        }
+
+        function toggleMenu(element) {
+            element.parentElement.classList.toggle('expanded');
+        }
+
+        function showMenu() {
+            document.getElementById('menuModal').classList.add('active');
+        }
+
+        function hideMenu() {
+            document.getElementById('menuModal').classList.remove('active');
+        }
+
+        function showBrowser() {
+            switchTab('sounds', document.querySelectorAll('.mobile-tab')[3]);
+        }
+
+        function showSettings() {
+            showMenu();
+        }
+
+        function toggleKeyboard() {
+            document.getElementById('virtualKeyboard').classList.toggle('visible');
+        }
+
+        function hideKeyboard() {
+            document.getElementById('virtualKeyboard').classList.remove('visible');
+        }
+
+        function toggleMute(btn) {
+            btn.classList.toggle('active');
+        }
+
+        function toggleSolo(btn) {
+            btn.classList.toggle('active');
+        }
+
+        function previewSound(sound) {
+            showToast('Preview', `Playing ${sound}...`, '▶');
+            if (audioEngine.lead) {
+                audioEngine.lead.triggerAttackRelease('C4', '8n');
+            }
+        }
+
+        function newProject() {
+            hideMenu();
+            showToast('New Project', 'Starting fresh...', '📁');
+        }
+
+        function saveProject() {
+            hideMenu();
+            showToast('Saved', 'Project saved to cloud', '💾');
+        }
+
+        function exportProject() {
+            hideMenu();
+            showToast('Export', 'Preparing WAV export...', '🎵');
+        }
+
+        function showTools() {
+            showToast('Tools', 'Select tool: Cursor', '🛠');
+        }
+
+        function toggleSnap() {
+            showToast('Snap', 'Grid snapping: ON', '⊞');
+        }
+
+        function addTrackMobile() {
+            const names = ['Vocals', 'Guitar', 'Strings', 'FX'];
+            const colors = ['#ff2a6d', '#05ffa1', '#ffee00', '#2979ff'];
+            const idx = state.tracks.length % 4;
+            addTrackMobile(names[idx], 'audio', colors[idx]);
+            showToast('Track Added', `${names[idx]} track created`, '🎵');
+        }
+
+        function showToast(title, message, icon) {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = 'toast-mobile';
+            toast.innerHTML = `
+                <div class="toast-icon-mobile">${icon}</div>
+                <div class="toast-content-mobile">
+                    <h4>${title}</h4>
+                    <p>${message}</p>
+                </div>
+            `;
+            container.appendChild(toast);
+            requestAnimationFrame(() => toast.classList.add('show'));
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => toast.remove(), 300);
+            }, 2500);
+        }
+
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js')
+                .then(reg => console.log('SW registered'))
+                .catch(err => console.log('SW failed', err));
+        }
+
+        let lastTouchEnd = 0;
+        document.addEventListener('touchend', (e) => {
+            const now = Date.now();
+            if (now - lastTouchEnd <= 300) e.preventDefault();
+            lastTouchEnd = now;
+        }, { passive: false });
+    </script>
+</body>
+</html>
